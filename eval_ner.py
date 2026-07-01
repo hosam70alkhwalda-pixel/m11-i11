@@ -27,7 +27,7 @@ from typing import Tuple
 
 import httpx
 
-from lib.ner_scorer import compute_micro_f1
+from lib.ner_scorer import compute_micro_f1, score_document
 
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
@@ -40,13 +40,56 @@ def load_fixture():
         return json.load(fh)
 
 
+def _doc_scores(tp: int, fp: int, fn: int) -> Tuple[float, float, float]:
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0.0
+    return precision, recall, f1
+
+
 def run() -> Tuple[float, float, float, list]:
     """Run the harness end-to-end. Returns (precision, recall, f1, per_doc_results)."""
-    # TODO: implement per the methodology.
-    # Steps:
-    #   1. Load the gold fixture.
-    #   2. For each document, POST /extract and collect the returned entities.
-    #   3. Build per-document prediction and gold mappings keyed by document_id.
-    #   4. Compute micro-averaged F1 across all documents and return the scores
-    #      plus per-document data for the report.
-    raise NotImplementedError
+    fixture = load_fixture()
+
+    predictions_by_doc = {}
+    gold_by_doc = {}
+    per_doc_results = []
+
+    for doc in fixture:
+        document_id = doc["document_id"]
+        gold_entities = doc["gold_entities"]
+        gold_by_doc[document_id] = gold_entities
+
+        response = httpx.post(f"{API_URL}/extract", json={"text": doc["text"]}, timeout=30.0)
+        response.raise_for_status()
+        predicted_entities = response.json().get("entities", [])
+
+        # Discard predictions for any document_id not in the gold fixture --
+        # not applicable per-call since we only ever ask about gold
+        # document_ids, but we still key strictly by the fixture's id.
+        predictions_by_doc[document_id] = predicted_entities
+
+        tp, fp, fn = score_document(predicted_entities, gold_entities)
+        precision, recall, f1 = _doc_scores(tp, fp, fn)
+
+        per_doc_results.append(
+            {
+                "document_id": document_id,
+                "gold_entities": gold_entities,
+                "predicted_entities": predicted_entities,
+                "tp": tp,
+                "fp": fp,
+                "fn": fn,
+                "precision": precision,
+                "recall": recall,
+                "f1": f1,
+            }
+        )
+
+    precision, recall, f1 = compute_micro_f1(predictions_by_doc, gold_by_doc)
+    return precision, recall, f1, per_doc_results
+
+
+if __name__ == "__main__":
+    p, r, f, docs = run()
+    print(f"NER  precision={p:.4f}  recall={r:.4f}  f1={f:.4f}")
