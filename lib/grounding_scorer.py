@@ -22,8 +22,7 @@ def is_decline(response: dict) -> bool:
 
     Case-sensitive, punctuation-sensitive, exact-match.
     """
-    # TODO: implement per the methodology.
-    raise NotImplementedError
+    return response.get("answer") == DECLINE_STRING
 
 
 def is_grounded(response: dict, candidate_ids: Iterable[str]) -> bool:
@@ -32,5 +31,14 @@ def is_grounded(response: dict, candidate_ids: Iterable[str]) -> bool:
     (a) response.citations has length >= 1.
     (b) every chunk_id in response.citations is in candidate_ids.
     """
-    # TODO: implement per the methodology.
-    raise NotImplementedError
+    citations = response.get("citations") or []
+
+    if len(citations) < 1:
+        return False
+
+    # citations entries are {"chunk_id": ...} objects (matching the shape of
+    # `retrieved`), not bare strings -- extract the id before comparing.
+    cited_ids = [c["chunk_id"] if isinstance(c, dict) else c for c in citations]
+
+    candidate_set = set(candidate_ids)
+    return all(chunk_id in candidate_set for chunk_id in cited_ids)

@@ -9,6 +9,7 @@ are byte-equal.
 The split between this module and eval_kg.py exists so the normalization logic
 is unit-testable without a live backend.
 """
+import re
 
 
 KEYWORDS = (
@@ -21,12 +22,22 @@ KEYWORDS = (
     "ORDER BY",
 )
 
+# Longest keyword first so "ORDER BY" is matched as a phrase before any
+# single-word keyword substitution could interfere with it.
+_SORTED_KEYWORDS = sorted(KEYWORDS, key=len, reverse=True)
+
+_WHITESPACE_RE = re.compile(r"\s+")
+
 
 def normalize_cypher(s: str) -> str:
     """Return `s` normalized per the integration spec methodology: whitespace
     collapse and keyword uppercasing. See the module docstring for the full
     methodology paragraph.
     """
-    # TODO: implement per the methodology. The keyword list is closed (the W9B
-    # mapper's vocabulary).
-    raise NotImplementedError
+    normalized = _WHITESPACE_RE.sub(" ", s).strip()
+
+    for keyword in _SORTED_KEYWORDS:
+        pattern = re.compile(r"\b" + re.escape(keyword) + r"\b", re.IGNORECASE)
+        normalized = pattern.sub(keyword, normalized)
+
+    return normalized
