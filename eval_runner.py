@@ -158,7 +158,7 @@ def assemble_report(ner_result, kg_result, rag_result, metrics_signals) -> str:
         )
     lines.append("")
 
-    return "\n".join(lines)
+   
 
 
 
@@ -180,7 +180,7 @@ def assemble_report(ner_result, kg_result, rag_result, metrics_signals) -> str:
         "",
     ]
 
-    
+    return "\n".join(lines)
 
 
 def main(argv=None) -> int:
